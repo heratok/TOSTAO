@@ -13,9 +13,11 @@ import {
   Zap,
   Users,
 } from "lucide-react";
+import { useAuthStore } from "@/store/useAuthStore";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const register = useAuthStore((s) => s.register);
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -41,26 +43,26 @@ export default function RegisterPage() {
     if (!formData.email) {
       newErrors.email = "El email es requerido";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = "Ingrese un email válido";
+      newErrors.email = "Ingrese un email valido";
     }
 
     if (!formData.password) {
-      newErrors.password = "La contraseña es requerida";
+      newErrors.password = "La contrasena es requerida";
     } else if (formData.password.length < 8) {
-      newErrors.password = "La contraseña debe tener al menos 8 caracteres";
+      newErrors.password = "La contrasena debe tener al menos 8 caracteres";
     } else if (
       !/[A-Z]/.test(formData.password) ||
       !/[0-9]/.test(formData.password)
     ) {
-      newErrors.password = "Debe incluir mayúsculas y números";
+      newErrors.password = "Debe incluir mayusculas y numeros";
     }
 
     if (formData.password !== formData.confirmPassword) {
-      newErrors.confirmPassword = "Las contraseñas no coinciden";
+      newErrors.confirmPassword = "Las contrasenas no coinciden";
     }
 
     if (!agreeToTerms) {
-      newErrors.terms = "Debes aceptar los términos y condiciones";
+      newErrors.terms = "Debes aceptar los terminos y condiciones";
     }
 
     setErrors(newErrors);
@@ -94,17 +96,19 @@ export default function RegisterPage() {
     setRegisterError("");
 
     try {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
-      setFormData({
-        fullName: "",
-        email: "",
-        password: "",
-        confirmPassword: "",
+      const ok = await register({
+        fullName: formData.fullName.trim(),
+        email: formData.email,
+        password: formData.password,
       });
-      setAgreeToTerms(false);
 
-      router.push("/login?registered=true");
+      if (ok) {
+        setFormData({ fullName: "", email: "", password: "", confirmPassword: "" });
+        setAgreeToTerms(false);
+        router.push("/login?registered=true");
+      } else {
+        setRegisterError(useAuthStore.getState().error || "No se pudo crear la cuenta");
+      }
     } catch (error) {
       setRegisterError("Error al crear la cuenta. Intenta de nuevo.");
     } finally {

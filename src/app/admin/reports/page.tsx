@@ -1,6 +1,6 @@
 "use client";
 
-import { useSalesStore } from "@/store/useSalesStore";
+import { useEffect, useState } from "react";
 import { DataTable } from "@/components/dashboard/DataTable";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -17,51 +17,53 @@ import {
 } from "recharts";
 import { TrendingUp, DollarSign, ShoppingCart, Calendar } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
+import { salesApi, type Sale } from "@/lib/api";
 
 export default function ReportsPage() {
-  const { sales } = useSalesStore();
-
-  // Calculate sales by date
-  const salesByDate = sales.reduce(
-    (acc, sale) => {
-      const date = format(new Date(sale.date), "dd/MM", { locale: es });
-      const existing = acc.find((item) => item.date === date);
-
-      if (existing) {
-        existing.total += sale.total;
-        existing.count += 1;
-      } else {
-        acc.push({ date, total: sale.total, count: 1 });
-      }
-
-      return acc;
-    },
-    [] as Array<{ date: string; total: number; count: number }>,
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [byDate, setByDate] = useState<Array<{ date: string; total: number; count: number }>>(
+    [],
   );
-
-  // Calculate sales by payment method
-  const salesByMethod = sales.reduce(
-    (acc, sale) => {
-      const method =
-        sale.paymentMethod === "cash"
-          ? "Efectivo"
-          : sale.paymentMethod === "card"
-            ? "Tarjeta"
-            : "Transferencia";
-      const existing = acc.find((item) => item.method === method);
-
-      if (existing) {
-        existing.total += sale.total;
-      } else {
-        acc.push({ method, total: sale.total });
-      }
-
-      return acc;
-    },
-    [] as Array<{ method: string; total: number }>,
+  const [byMethod, setByMethod] = useState<Array<{ method: string; total: number }>>(
+    [],
   );
+  const [isLoading, setIsLoading] = useState(true);
 
-  const totalSales = sales.reduce((sum, sale) => sum + sale.total, 0);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [all, dates, methods] = await Promise.all([
+          salesApi.list(),
+          salesApi.getReportByDate(),
+          salesApi.getReportByPaymentMethod(),
+        ]);
+        if (cancelled) return;
+        setSales(all);
+        setByDate(dates);
+        setByMethod(methods);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const salesByDate = byDate.map((d) => ({
+    date: format(new Date(d.date), "dd/MM", { locale: es }),
+    total: d.total,
+    count: d.count,
+  }));
+
+  const salesByMethod = byMethod.map((m) => ({
+    method:
+      m.method === "cash" ? "Efectivo" : m.method === "card" ? "Tarjeta" : "Transferencia",
+    total: m.total,
+  }));
+
+  const totalSales = sales.reduce((sum, s) => sum + s.total, 0);
   const averageSale = sales.length > 0 ? totalSales / sales.length : 0;
 
   return (
@@ -218,6 +220,8 @@ export default function ReportsPage() {
         <DataTable
           data={sales}
           keyExtractor={(item) => item.id}
+          isLoading={isLoading}
+          emptyMessage="No hay ventas registradas."
           columns={[
             {
               key: "id",

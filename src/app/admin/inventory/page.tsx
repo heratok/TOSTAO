@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
-import { Plus, Trash2, Edit, Package } from "lucide-react";
+import { useState, useCallback, useMemo, useEffect } from "react";
+import { Plus, Trash2, Edit, Package, AlertCircle } from "lucide-react";
 import { DataTable } from "@/components/dashboard/DataTable";
 import { Modal } from "@/components/dashboard/Modal";
 import FormInput from "@/components/FormInput";
@@ -9,8 +9,19 @@ import SubmitButton from "@/components/SubmitButton";
 import { useInventoryStore, Product } from "@/store/useInventoryStore";
 
 export default function InventoryPage() {
-  const { products, addProduct, updateProduct, deleteProduct } =
-    useInventoryStore();
+  const products = useInventoryStore((s) => s.products);
+  const isLoading = useInventoryStore((s) => s.isLoading);
+  const error = useInventoryStore((s) => s.error);
+  const fetchProducts = useInventoryStore((s) => s.fetchProducts);
+  const addProduct = useInventoryStore((s) => s.addProduct);
+  const updateProduct = useInventoryStore((s) => s.updateProduct);
+  const deleteProduct = useInventoryStore((s) => s.deleteProduct);
+  const clearError = useInventoryStore((s) => s.clearError);
+
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [formData, setFormData] = useState({
@@ -47,7 +58,7 @@ export default function InventoryPage() {
     setIsModalOpen(true);
   }, []);
 
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = useCallback(async () => {
     const productData = {
       name: formData.name,
       description: formData.description,
@@ -57,19 +68,26 @@ export default function InventoryPage() {
       minStock: Number(formData.minStock),
     };
 
-    if (editingProduct) {
-      updateProduct(editingProduct.id, productData);
-    } else {
-      addProduct(productData);
+    try {
+      if (editingProduct) {
+        await updateProduct(editingProduct.id, productData);
+      } else {
+        await addProduct(productData);
+      }
+      setIsModalOpen(false);
+    } catch {
+      // el error queda en el store
     }
-
-    setIsModalOpen(false);
   }, [editingProduct, formData, addProduct, updateProduct]);
 
   const handleDelete = useCallback(
-    (id: string) => {
-      if (confirm("¿Está seguro de eliminar este producto?")) {
-        deleteProduct(id);
+    async (id: string) => {
+      if (confirm("¿Esta seguro de eliminar este producto?")) {
+        try {
+          await deleteProduct(id);
+        } catch {
+          // error en el store
+        }
       }
     },
     [deleteProduct],
@@ -183,6 +201,16 @@ export default function InventoryPage() {
 
   return (
     <div className="space-y-8">
+      {error && (
+        <div className="flex items-center gap-3 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl">
+          <AlertCircle className="text-red-500 flex-shrink-0" size={20} />
+          <p className="text-sm text-red-800 dark:text-red-300 flex-1">{error}</p>
+          <button onClick={clearError} className="text-sm font-semibold text-red-700 dark:text-red-400 hover:underline">
+            Cerrar
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white font-heading mb-2">
@@ -206,6 +234,8 @@ export default function InventoryPage() {
         data={products}
         keyExtractor={(item) => item.id}
         columns={columns}
+        isLoading={isLoading}
+        emptyMessage="No hay productos. Crea el primero con el boton superior."
       />
 
       <Modal

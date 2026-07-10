@@ -1,33 +1,27 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import {
   Plus,
   Trash2,
   Edit,
   Shield,
-  User,
+  User as UserIcon,
   Briefcase,
   Truck,
+  AlertCircle,
 } from "lucide-react";
 import { DataTable } from "@/components/dashboard/DataTable";
 import { Modal } from "@/components/dashboard/Modal";
 import FormInput from "@/components/FormInput";
 import SubmitButton from "@/components/SubmitButton";
-
-interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: "admin" | "employee" | "client" | "provider";
-  status: "active" | "inactive";
-  createdAt: Date;
-}
+import { useUsersStore, type UserRole } from "@/store/useUsersStore";
+import type { User } from "@/lib/api";
 
 const roleIcons = {
   admin: Shield,
   employee: Briefcase,
-  client: User,
+  client: UserIcon,
   provider: Truck,
 };
 
@@ -48,70 +42,47 @@ const roleColors = {
     "bg-orange-100 dark:bg-orange-500/20 text-orange-700 dark:text-orange-400",
 };
 
-const INITIAL_USERS: User[] = [
-  {
-    id: "1",
-    name: "Carlos Admin",
-    email: "admin@tostao.com",
-    role: "admin",
-    status: "active",
-    createdAt: new Date(2026, 0, 15),
-  },
-  {
-    id: "2",
-    name: "María Empleado",
-    email: "empleado@tostao.com",
-    role: "employee",
-    status: "active",
-    createdAt: new Date(2026, 0, 20),
-  },
-  {
-    id: "3",
-    name: "Juan Cliente",
-    email: "cliente@tostao.com",
-    role: "client",
-    status: "active",
-    createdAt: new Date(2026, 1, 1),
-  },
-  {
-    id: "4",
-    name: "Ana Proveedor",
-    email: "proveedor@tostao.com",
-    role: "provider",
-    status: "active",
-    createdAt: new Date(2026, 0, 25),
-  },
-];
-
 export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>(INITIAL_USERS);
+  const users = useUsersStore((s) => s.users);
+  const isLoading = useUsersStore((s) => s.isLoading);
+  const error = useUsersStore((s) => s.error);
+  const fetchUsers = useUsersStore((s) => s.fetchUsers);
+  const createUser = useUsersStore((s) => s.createUser);
+  const deleteUser = useUsersStore((s) => s.deleteUser);
+  const clearError = useUsersStore((s) => s.clearError);
+
+  useEffect(() => {
+    void fetchUsers();
+  }, [fetchUsers]);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
-    role: "employee" as User["role"],
+    role: "employee" as UserRole,
   });
 
-  // Use functional setState updates to avoid stale closures
-  const handleCreateUser = useCallback(() => {
-    const newUser: User = {
-      id: Date.now().toString(),
-      ...formData,
-      status: "active",
-      createdAt: new Date(),
-    };
-    setUsers((prevUsers) => [newUser, ...prevUsers]);
-    setIsModalOpen(false);
-    setFormData({ name: "", email: "", role: "employee" });
-  }, [formData]);
-
-  const handleDeleteUser = useCallback((id: string) => {
-    if (confirm("¿Está seguro de eliminar este usuario?")) {
-      setUsers((prevUsers) => prevUsers.filter((u) => u.id !== id));
+  const handleCreateUser = useCallback(async () => {
+    const created = await createUser(formData);
+    if (created) {
+      setIsModalOpen(false);
+      setFormData({ name: "", email: "", role: "employee" });
     }
-  }, []);
+  }, [formData, createUser]);
 
-  // Memoize columns definition to prevent unnecessary re-renders
+  const handleDeleteUser = useCallback(
+    async (id: string) => {
+      if (confirm("¿Esta seguro de eliminar este usuario?")) {
+        try {
+          await deleteUser(id);
+        } catch {
+          // error en el store
+        }
+      }
+    },
+    [deleteUser],
+  );
+
   const columns = useMemo(
     () => [
       {
@@ -146,23 +117,26 @@ export default function UsersPage() {
       {
         key: "status",
         label: "Estado",
-        render: (item: User) => (
-          <span
-            className={`px-3 py-1 rounded-full font-semibold text-sm ${
-              item.status === "active"
-                ? "bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400"
-                : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-400"
-            }`}
-          >
-            {item.status === "active" ? "Activo" : "Inactivo"}
-          </span>
-        ),
+        render: (item: User) => {
+          const status = item.status ?? "active";
+          return (
+            <span
+              className={`px-3 py-1 rounded-full font-semibold text-sm ${
+                status === "active"
+                  ? "bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400"
+                  : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-400"
+              }`}
+            >
+              {status === "active" ? "Activo" : "Inactivo"}
+            </span>
+          );
+        },
       },
       {
         key: "createdAt",
-        label: "Fecha Creación",
+        label: "Fecha Creacion",
         render: (item: User) =>
-          new Date(item.createdAt).toLocaleDateString("es-CO"),
+          item.createdAt ? new Date(item.createdAt).toLocaleDateString("es-CO") : "-",
       },
       {
         key: "actions",
@@ -173,6 +147,7 @@ export default function UsersPage() {
             <button
               className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-colors"
               title="Editar"
+              disabled
             >
               <Edit size={18} />
             </button>
@@ -190,7 +165,6 @@ export default function UsersPage() {
     [handleDeleteUser],
   );
 
-  // Handle input changes with functional updates
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       const { name, value } = e.target;
@@ -206,10 +180,23 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-8">
+      {error && (
+        <div className="flex items-center gap-3 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl">
+          <AlertCircle className="text-red-500 flex-shrink-0" size={20} />
+          <p className="text-sm text-red-800 dark:text-red-300 flex-1">{error}</p>
+          <button
+            onClick={clearError}
+            className="text-sm font-semibold text-red-700 dark:text-red-400 hover:underline"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white font-heading mb-2">
-            Gestión de Usuarios
+            Gestion de Usuarios
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
             Administrar usuarios del sistema
@@ -229,6 +216,8 @@ export default function UsersPage() {
         data={users}
         keyExtractor={(item) => item.id}
         columns={columns}
+        isLoading={isLoading}
+        emptyMessage="No hay usuarios registrados."
       />
 
       <Modal
@@ -243,12 +232,12 @@ export default function UsersPage() {
             name="name"
             value={formData.name}
             onChange={handleInputChange}
-            placeholder="Juan Pérez"
+            placeholder="Juan Perez"
             required
           />
 
           <FormInput
-            label="Correo Electrónico"
+            label="Correo Electronico"
             type="email"
             name="email"
             value={formData.email}
@@ -283,7 +272,7 @@ export default function UsersPage() {
             </button>
             <SubmitButton
               onClick={handleCreateUser}
-              disabled={!isFormValid}
+              disabled={!isFormValid || isLoading}
               variant="blue"
             >
               Crear Usuario

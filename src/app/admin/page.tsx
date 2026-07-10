@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import {
   Package,
   DollarSign,
@@ -13,18 +14,29 @@ import { DataTable } from "@/components/dashboard/DataTable";
 import { useInventoryStore } from "@/store/useInventoryStore";
 import { useSalesStore } from "@/store/useSalesStore";
 import { useOrderStore } from "@/store/useOrderStore";
+import { salesApi } from "@/lib/api";
+import { useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 
 export default function AdminDashboard() {
-  const { products, getLowStockProducts } = useInventoryStore();
-  const { getTodayTotal } = useSalesStore();
-  const { getPendingOrders } = useOrderStore();
+  const products = useInventoryStore((s) => s.products);
+  const fetchProducts = useInventoryStore((s) => s.fetchProducts);
+  const orders = useOrderStore((s) => s.orders);
+  const fetchPending = useOrderStore((s) => s.fetchPending);
+  const fetchSales = useSalesStore((s) => s.fetchSales);
+  const [todaySales, setTodaySales] = useState(0);
+
+  useEffect(() => {
+    void fetchProducts();
+    void fetchPending();
+    void fetchSales();
+    void salesApi.getTodayTotal().then((r) => setTodaySales(r.total)).catch(() => undefined);
+  }, [fetchProducts, fetchPending, fetchSales]);
 
   const totalProducts = products.length;
-  const todaySales = getTodayTotal();
-  const pendingOrders = getPendingOrders();
-  const lowStockProducts = getLowStockProducts();
+  const pendingOrders = orders.filter((o) => o.status === "pending");
+  const lowStockProducts = products.filter((p) => p.stock <= p.minStock);
 
   return (
     <div className="space-y-8">

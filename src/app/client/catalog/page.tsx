@@ -1,16 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ShoppingCart, Filter, Search } from "lucide-react";
 import { ProductCard } from "@/components/dashboard/ProductCard";
 import { useInventoryStore } from "@/store/useInventoryStore";
 import { useOrderStore } from "@/store/useOrderStore";
 
 export default function CatalogPage() {
-  const { products } = useInventoryStore();
+  const products = useInventoryStore((s) => s.products);
+  const fetchProducts = useInventoryStore((s) => s.fetchProducts);
+  const isLoading = useInventoryStore((s) => s.isLoading);
   const { addToCart, cart } = useOrderStore();
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchTerm, setSearchTerm] = useState("");
+
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
 
   const categories = ["all", ...new Set(products.map((p) => p.category))];
 

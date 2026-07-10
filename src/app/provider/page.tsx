@@ -1,16 +1,22 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { Truck, Package, Send } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
+import { useProviderStore } from "@/store/useProviderStore";
 
 export default function ProviderDashboard() {
-  // Mock provider stats
-  const stats = {
-    productsOffered: 12,
-    pendingQuotes: 3,
-    totalSent: 45,
-  };
+  const items = useProviderStore((s) => s.items);
+  const fetchCatalog = useProviderStore((s) => s.fetchCatalog);
+
+  useEffect(() => {
+    void fetchCatalog();
+  }, [fetchCatalog]);
+
+  const productsOffered = items.length;
+  const pendingQuotes = items.filter((i) => !i.submitted).length;
+  const totalSent = items.filter((i) => i.submitted).length;
 
   return (
     <div className="space-y-8">
@@ -27,19 +33,19 @@ export default function ProviderDashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <StatCard
           title="Productos Ofrecidos"
-          value={stats.productsOffered}
+          value={productsOffered}
           icon={Package}
           color="blue"
         />
         <StatCard
-          title="Cotizaciones Pendientes"
-          value={stats.pendingQuotes}
+          title="Pendientes de Envio"
+          value={pendingQuotes}
           icon={Send}
           color="orange"
         />
         <StatCard
-          title="Catálogos Enviados"
-          value={stats.totalSent}
+          title="Catalogos Enviados"
+          value={totalSent}
           icon={Truck}
           color="green"
         />

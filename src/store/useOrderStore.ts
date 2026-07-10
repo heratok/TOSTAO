@@ -1,159 +1,134 @@
-import { create } from 'zustand';
+import { create } from "zustand";
+import { ordersApi, ApiError, type Order, type OrderItem, type OrderStatus } from "@/lib/api";
 
-export interface OrderItem {
-  productId: string;
-  productName: string;
-  quantity: number;
-  price: number;
-  subtotal: number;
-}
-
-export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled';
-
-export interface Order {
-  id: string;
-  clientId: string;
-  clientName: string;
-  items: OrderItem[];
-  total: number;
-  status: OrderStatus;
-  date: Date;
-  deliveryAddress: string;
-}
+export type { Order, OrderItem, OrderStatus };
 
 interface OrderState {
   orders: Order[];
   cart: OrderItem[];
+  isLoading: boolean;
+  error: string | null;
+  fetchMyOrders: (clientId: string) => Promise<void>;
+  fetchAllOrders: () => Promise<void>;
+  fetchPending: () => Promise<void>;
   addToCart: (item: OrderItem) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
-  createOrder: (order: Omit<Order, 'id' | 'date'>) => void;
-  updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  createOrder: (data: { clientId: string; clientName: string; deliveryAddress: string }) => Promise<Order | null>;
+  updateOrderStatus: (orderId: string, status: OrderStatus) => Promise<void>;
   getOrdersByClient: (clientId: string) => Order[];
   getPendingOrders: () => Order[];
+  clearError: () => void;
 }
 
-// Mock initial orders
-const INITIAL_ORDERS: Order[] = [
-  {
-    id: '1',
-    clientId: '3',
-    clientName: 'Juan Cliente',
-    items: [
-      { productId: '1', productName: 'Café Colombiano Premium', quantity: 3, price: 25000, subtotal: 75000 },
-      { productId: '5', productName: 'Pan de Yuca', quantity: 10, price: 2500, subtotal: 25000 },
-    ],
-    total: 100000,
-    status: 'delivered',
-    date: new Date(2026, 1, 5, 10, 0),
-    deliveryAddress: 'Calle 45 #12-34, Bogotá',
-  },
-  {
-    id: '2',
-    clientId: '3',
-    clientName: 'Juan Cliente',
-    items: [
-      { productId: '2', productName: 'Empanada de Carne', quantity: 20, price: 3500, subtotal: 70000 },
-    ],
-    total: 70000,
-    status: 'processing',
-    date: new Date(2026, 1, 7, 14, 30),
-    deliveryAddress: 'Calle 45 #12-34, Bogotá',
-  },
-  {
-    id: '3',
-    clientId: '3',
-    clientName: 'Juan Cliente',
-    items: [
-      { productId: '4', productName: 'Jugo Natural Naranja', quantity: 5, price: 6000, subtotal: 30000 },
-      { productId: '6', productName: 'Chocolate Caliente', quantity: 5, price: 5000, subtotal: 25000 },
-    ],
-    total: 55000,
-    status: 'pending',
-    date: new Date(2026, 1, 8, 9, 0),
-    deliveryAddress: 'Calle 45 #12-34, Bogotá',
-  },
-  {
-    id: '4',
-    clientId: '5',
-    clientName: 'Laura Martínez',
-    items: [
-      { productId: '7', productName: 'Buñuelo', quantity: 15, price: 2000, subtotal: 30000 },
-      { productId: '8', productName: 'Almojábana', quantity: 12, price: 3000, subtotal: 36000 },
-    ],
-    total: 66000,
-    status: 'shipped',
-    date: new Date(2026, 1, 6, 11, 20),
-    deliveryAddress: 'Carrera 7 #85-12, Bogotá',
-  },
-  {
-    id: '5',
-    clientId: '6',
-    clientName: 'Pedro González',
-    items: [
-      { productId: '9', productName: 'Tinto', quantity: 30, price: 2000, subtotal: 60000 },
-    ],
-    total: 60000,
-    status: 'pending',
-    date: new Date(2026, 1, 8, 8, 15),
-    deliveryAddress: 'Avenida 68 #45-20, Bogotá',
-  },
-];
-
 export const useOrderStore = create<OrderState>((set, get) => ({
-  orders: INITIAL_ORDERS,
+  orders: [],
   cart: [],
-  
+  isLoading: false,
+  error: null,
+
+  fetchMyOrders: async (clientId) => {
+    set({ isLoading: true, error: null });
+    try {
+      const orders = await ordersApi.getByClient(clientId);
+      set({ orders, isLoading: false });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Error al cargar pedidos";
+      set({ isLoading: false, error: message });
+    }
+  },
+
+  fetchAllOrders: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const orders = await ordersApi.list();
+      set({ orders, isLoading: false });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Error al cargar pedidos";
+      set({ isLoading: false, error: message });
+    }
+  },
+
+  fetchPending: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const orders = await ordersApi.getPending();
+      set({ orders, isLoading: false });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Error al cargar pedidos pendientes";
+      set({ isLoading: false, error: message });
+    }
+  },
+
   addToCart: (item) => {
-    set(state => {
-      const existingItem = state.cart.find(i => i.productId === item.productId);
-      
-      if (existingItem) {
+    set((state) => {
+      const existing = state.cart.find((i) => i.productId === item.productId);
+      if (existing) {
         return {
-          cart: state.cart.map(i =>
+          cart: state.cart.map((i) =>
             i.productId === item.productId
-              ? { ...i, quantity: i.quantity + item.quantity, subtotal: (i.quantity + item.quantity) * i.price }
-              : i
+              ? {
+                  ...i,
+                  quantity: i.quantity + item.quantity,
+                  subtotal: (i.quantity + item.quantity) * i.price,
+                }
+              : i,
           ),
         };
       }
-      
       return { cart: [...state.cart, item] };
     });
   },
-  
+
   removeFromCart: (productId) => {
-    set(state => ({
-      cart: state.cart.filter(i => i.productId !== productId),
-    }));
+    set((state) => ({ cart: state.cart.filter((i) => i.productId !== productId) }));
   },
-  
-  clearCart: () => {
-    set({ cart: [] });
+
+  clearCart: () => set({ cart: [] }),
+
+  createOrder: async ({ clientId, clientName, deliveryAddress }) => {
+    const { cart } = get();
+    if (cart.length === 0) return null;
+    set({ isLoading: true, error: null });
+    try {
+      const total = cart.reduce((sum, i) => sum + i.subtotal, 0);
+      const created = await ordersApi.create({
+        clientId,
+        deliveryAddress,
+        items: cart,
+      });
+      // El backend ya descuenta el stock; recargar productos si estan cacheados
+      void total;
+      void clientName;
+      set((state) => ({ orders: [created, ...state.orders], cart: [], isLoading: false }));
+      return created;
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Error al crear el pedido";
+      set({ isLoading: false, error: message });
+      return null;
+    }
   },
-  
-  createOrder: (order) => {
-    const newOrder: Order = {
-      ...order,
-      id: Date.now().toString(),
-      date: new Date(),
-    };
-    set(state => ({ orders: [newOrder, ...state.orders] }));
+
+  updateOrderStatus: async (orderId, status) => {
+    set({ isLoading: true, error: null });
+    try {
+      const updated = await ordersApi.updateStatus(orderId, status);
+      set((state) => ({
+        orders: state.orders.map((o) => (o.id === orderId ? updated : o)),
+        isLoading: false,
+      }));
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "Error al actualizar el estado";
+      set({ isLoading: false, error: message });
+      throw err;
+    }
   },
-  
-  updateOrderStatus: (orderId, status) => {
-    set(state => ({
-      orders: state.orders.map(o =>
-        o.id === orderId ? { ...o, status } : o
-      ),
-    }));
-  },
-  
-  getOrdersByClient: (clientId) => {
-    return get().orders.filter(o => o.clientId === clientId);
-  },
-  
-  getPendingOrders: () => {
-    return get().orders.filter(o => o.status === 'pending');
-  },
+
+  getOrdersByClient: (clientId) => get().orders.filter((o) => o.clientId === clientId),
+
+  getPendingOrders: () => get().orders.filter((o) => o.status === "pending"),
+
+  clearError: () => set({ error: null }),
 }));

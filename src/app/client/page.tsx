@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { Store, ShoppingBag, Package } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { useOrderStore } from "@/store/useOrderStore";
@@ -9,10 +10,18 @@ import { useInventoryStore } from "@/store/useInventoryStore";
 
 export default function ClientDashboard() {
   const { user } = useAuthStore();
-  const { getOrdersByClient, cart } = useOrderStore();
-  const { products } = useInventoryStore();
+  const orders = useOrderStore((s) => s.orders);
+  const cart = useOrderStore((s) => s.cart);
+  const fetchMyOrders = useOrderStore((s) => s.fetchMyOrders);
+  const products = useInventoryStore((s) => s.products);
+  const fetchProducts = useInventoryStore((s) => s.fetchProducts);
 
-  const myOrders = user ? getOrdersByClient(user.id) : [];
+  useEffect(() => {
+    if (user) void fetchMyOrders(user.id);
+    void fetchProducts();
+  }, [user, fetchMyOrders, fetchProducts]);
+
+  const myOrders = user ? orders.filter((o) => o.clientId === user.id) : [];
   const totalSpent = myOrders.reduce((sum, order) => sum + order.total, 0);
   const availableProducts = products.filter((p) => p.stock > 0);
 

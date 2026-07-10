@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useSalesStore } from "@/store/useSalesStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { DataTable } from "@/components/dashboard/DataTable";
@@ -9,9 +10,15 @@ import { FileText } from "lucide-react";
 
 export default function SalesHistoryPage() {
   const { user } = useAuthStore();
-  const { getSalesByEmployee } = useSalesStore();
+  const sales = useSalesStore((s) => s.sales);
+  const isLoading = useSalesStore((s) => s.isLoading);
+  const fetchMySales = useSalesStore((s) => s.fetchMySales);
 
-  const mySales = user ? getSalesByEmployee(user.id) : [];
+  useEffect(() => {
+    if (user) void fetchMySales(user.id);
+  }, [user, fetchMySales]);
+
+  const mySales = user ? sales.filter((s) => s.employeeId === user.id) : [];
 
   const paymentMethods: Record<string, { label: string; color: string }> = {
     cash: {
@@ -63,6 +70,8 @@ export default function SalesHistoryPage() {
         <DataTable
           data={mySales}
           keyExtractor={(item) => item.id}
+          isLoading={isLoading}
+          emptyMessage="Aun no has realizado ninguna venta."
           columns={[
             {
               key: "id",

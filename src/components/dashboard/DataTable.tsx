@@ -14,6 +14,8 @@ interface DataTableProps<T> {
   data: T[];
   columns: Column<T>[];
   keyExtractor: (item: T) => string;
+  isLoading?: boolean;
+  emptyMessage?: string;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,6 +23,8 @@ export function DataTable<T extends Record<string, any>>({
   data,
   columns,
   keyExtractor,
+  isLoading = false,
+  emptyMessage,
 }: DataTableProps<T>): React.ReactElement {
   const [sortConfig, setSortConfig] = useState<{
     key: string;
@@ -147,17 +151,26 @@ export function DataTable<T extends Record<string, any>>({
         </table>
       </div>
 
-      {isEmpty && (
+      {isLoading && (
+        <div className="text-center py-12">
+          <div className="w-10 h-10 mx-auto mb-4 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-gray-600 dark:text-gray-400">Cargando...</p>
+        </div>
+      )}
+
+      {isEmpty && !isLoading && (
         <div className="text-center py-12">
           <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gray-200 dark:bg-white/5 flex items-center justify-center">
             <Search className="w-8 h-8 text-gray-600 dark:text-gray-400" />
           </div>
           <p className="text-lg font-medium text-gray-900 dark:text-white mb-1">
-            No hay datos disponibles
+            {emptyMessage ?? "No hay datos disponibles"}
           </p>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            Intenta con otros términos de búsqueda
-          </p>
+          {!emptyMessage && (
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Intenta con otros terminos de busqueda
+            </p>
+          )}
         </div>
       )}
 

@@ -1,18 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { ShoppingCart, FileText, DollarSign, TrendingUp } from "lucide-react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { useSalesStore } from "@/store/useSalesStore";
 import { useAuthStore } from "@/store/useAuthStore";
+import { salesApi } from "@/lib/api";
+import { useState } from "react";
 
 export default function EmployeeDashboard() {
   const { user } = useAuthStore();
-  const { getSalesByEmployee, getTodayTotal } = useSalesStore();
+  const sales = useSalesStore((s) => s.sales);
+  const fetchMySales = useSalesStore((s) => s.fetchMySales);
+  const [todayTotal, setTodayTotal] = useState(0);
 
-  const mySales = user ? getSalesByEmployee(user.id) : [];
-  const todayTotal = getTodayTotal();
-  const myTotalSales = mySales.reduce((sum, sale) => sum + sale.total, 0);
+  useEffect(() => {
+    if (user) void fetchMySales(user.id);
+    void salesApi.getTodayTotal().then((r) => setTodayTotal(r.total)).catch(() => undefined);
+  }, [user, fetchMySales]);
+
+  const mySales = user ? sales.filter((s) => s.employeeId === user.id) : [];
+  const myTotalSales = mySales.reduce((sum, s) => sum + s.total, 0);
 
   return (
     <div className="space-y-8">

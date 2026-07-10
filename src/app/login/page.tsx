@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Logo from "@/components/Logo";
@@ -34,6 +34,14 @@ const demoAccounts = [
 ];
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-white dark:bg-gray-900"><div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" /></div>}>
+      <LoginContent />
+    </Suspense>
+  );
+}
+
+function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login } = useAuthStore();
@@ -95,35 +103,42 @@ export default function LoginPage() {
     setLoginError("");
 
     try {
-      const success = await login(
-        formData.email,
-        formData.password,
-        formData.role,
-      );
+      const success = await login(formData.email, formData.password);
 
       if (success) {
-        router.push(roleRoutes[formData.role]);
+        // El backend determina el rol real; el selector es solo una pista visual
+        const { user } = useAuthStore.getState();
+        if (user) {
+          router.push(roleRoutes[user.role]);
+        } else {
+          router.push("/login");
+        }
       } else {
-        setLoginError("Email o rol incorrectos");
+        const errMsg = useAuthStore.getState().error || "Credenciales invalidas";
+        setLoginError(errMsg);
       }
     } catch (error) {
-      setLoginError("Error al iniciar sesión");
+      setLoginError("Error al iniciar sesion");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const quickLogin = async (email: string, role: UserRole) => {
+  const quickLogin = async (email: string, _role: UserRole) => {
     setIsLoading(true);
     setLoginError("");
 
     try {
-      const success = await login(email, "cualquier_contraseña", role);
+      // Las cuentas demo del backend usan password 12345678
+      const success = await login(email, "12345678");
       if (success) {
-        router.push(roleRoutes[role]);
+        const { user } = useAuthStore.getState();
+        if (user) router.push(roleRoutes[user.role]);
+      } else {
+        setLoginError(useAuthStore.getState().error || "No se pudo iniciar sesion");
       }
     } catch (error) {
-      setLoginError("Error al iniciar sesión");
+      setLoginError("Error al iniciar sesion");
     } finally {
       setIsLoading(false);
     }
@@ -258,10 +273,10 @@ export default function LoginPage() {
                     )}
                   </div>
 
-                  {/* Role Selection */}
+                  {/* Role Selection (pista visual; el rol real lo determina el backend) */}
                   <div>
                     <label className="block text-sm font-semibold text-gray-900 dark:text-white mb-2">
-                      Rol
+                      Rol <span className="text-xs text-gray-500 font-normal">(referencia visual)</span>
                     </label>
                     <select
                       name="role"
@@ -353,8 +368,8 @@ export default function LoginPage() {
 
                 <div className="mt-6 pt-6 border-t border-blue-200 dark:border-blue-500/20">
                   <p className="text-xs text-center text-gray-500 dark:text-gray-400">
-                    <span className="font-semibold">Nota:</span> Usa cualquier
-                    contraseña para las cuentas demo
+                    <span className="font-semibold">Nota:</span> Las cuentas demo
+                    usan la contrasena <code className="font-mono">12345678</code>
                   </p>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ShoppingBag, Package, MapPin } from "lucide-react";
+import { useState, useEffect } from "react";
+import { ShoppingBag, Package, MapPin, AlertCircle } from "lucide-react";
 import { DataTable } from "@/components/dashboard/DataTable";
 import { Modal } from "@/components/dashboard/Modal";
 import SubmitButton from "@/components/SubmitButton";
@@ -12,29 +12,39 @@ import { es } from "date-fns/locale";
 
 export default function OrdersPage() {
   const { user } = useAuthStore();
-  const { getOrdersByClient, cart, createOrder, clearCart } = useOrderStore();
+  const orders = useOrderStore((s) => s.orders);
+  const cart = useOrderStore((s) => s.cart);
+  const isLoading = useOrderStore((s) => s.isLoading);
+  const error = useOrderStore((s) => s.error);
+  const fetchMyOrders = useOrderStore((s) => s.fetchMyOrders);
+  const createOrder = useOrderStore((s) => s.createOrder);
+  const clearCart = useOrderStore((s) => s.clearCart);
+  const clearError = useOrderStore((s) => s.clearError);
+
+  useEffect(() => {
+    if (user) void fetchMyOrders(user.id);
+  }, [user, fetchMyOrders]);
+
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState("");
 
-  const myOrders = user ? getOrdersByClient(user.id) : [];
+  const myOrders = user ? orders.filter((o) => o.clientId === user.id) : [];
   const cartTotal = cart.reduce((sum, item) => sum + item.subtotal, 0);
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (!user || cart.length === 0 || !deliveryAddress) return;
 
-    createOrder({
+    const created = await createOrder({
       clientId: user.id,
       clientName: user.name,
-      items: cart,
-      total: cartTotal,
-      status: "pending",
       deliveryAddress,
     });
 
-    clearCart();
-    setDeliveryAddress("");
-    setIsCheckoutOpen(false);
-    alert("Pedido realizado exitosamente");
+    if (created) {
+      setDeliveryAddress("");
+      setIsCheckoutOpen(false);
+      alert("Pedido realizado exitosamente");
+    }
   };
 
   const statusColors: Record<string, string> = {
@@ -59,6 +69,16 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-8">
+      {error && (
+        <div className="flex items-center gap-3 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl">
+          <AlertCircle className="text-red-500 flex-shrink-0" size={20} />
+          <p className="text-sm text-red-800 dark:text-red-300 flex-1">{error}</p>
+          <button onClick={clearError} className="text-sm font-semibold text-red-700 dark:text-red-400 hover:underline">
+            Cerrar
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white font-heading mb-2">
@@ -147,6 +167,8 @@ export default function OrdersPage() {
           <DataTable
             data={myOrders}
             keyExtractor={(item) => item.id}
+            isLoading={isLoading}
+            emptyMessage="No tienes pedidos todavia."
             columns={[
               {
                 key: "id",

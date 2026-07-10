@@ -7,6 +7,7 @@ import {
   Space_Mono,
 } from "next/font/google";
 import { ThemeProvider } from "@/context/ThemeProvider";
+import { AuthBootstrap } from "@/components/AuthBootstrap";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -54,7 +55,9 @@ export default function RootLayout({
       <body
         className={`${playfair.variable} ${dmSans.variable} ${bebasNeue.variable} ${poppins.variable} ${spaceMono.variable} antialiased`}
       >
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <AuthBootstrap>{children}</AuthBootstrap>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -1,25 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, ShoppingCart } from "lucide-react";
+import { Plus, Trash2, ShoppingCart, AlertCircle } from "lucide-react";
 import { useInventoryStore } from "@/store/useInventoryStore";
-import { useSalesStore, SaleItem } from "@/store/useSalesStore";
+import { useSalesStore, type SaleItem, type PaymentMethod } from "@/store/useSalesStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import SubmitButton from "@/components/SubmitButton";
 
 export default function NewSalePage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const { products, updateProduct } = useInventoryStore();
-  const { addSale } = useSalesStore();
+  const products = useInventoryStore((s) => s.products);
+  const fetchProducts = useInventoryStore((s) => s.fetchProducts);
+  const addSale = useSalesStore((s) => s.addSale);
+  const error = useSalesStore((s) => s.error);
+  const isLoading = useSalesStore((s) => s.isLoading);
+  const clearError = useSalesStore((s) => s.clearError);
+
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
 
   const [cart, setCart] = useState<SaleItem[]>([]);
   const [selectedProduct, setSelectedProduct] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<
-    "cash" | "card" | "transfer"
-  >("cash");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
 
   const handleAddToCart = () => {
     const product = products.find((p) => p.id === selectedProduct);
@@ -65,29 +71,22 @@ export default function NewSalePage() {
     setCart(cart.filter((item) => item.productId !== productId));
   };
 
-  const handleConfirmSale = () => {
+  const handleConfirmSale = async () => {
     if (!user || cart.length === 0) return;
 
-    const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
-
-    addSale({
+    const created = await addSale({
       employeeId: user.id,
       employeeName: user.name,
       items: cart,
-      total,
       paymentMethod,
     });
 
-    // Update product stock
-    cart.forEach((item) => {
-      const product = products.find((p) => p.id === item.productId);
-      if (product) {
-        updateProduct(product.id, { stock: product.stock - item.quantity });
-      }
-    });
-
-    alert("Venta registrada exitosamente");
-    router.push("/employee");
+    if (created) {
+      setCart([]);
+      alert("Venta registrada exitosamente");
+      router.push("/employee");
+      void fetchProducts(); // refrescar stock local
+    }
   };
 
   const total = cart.reduce((sum, item) => sum + item.subtotal, 0);
@@ -95,12 +94,22 @@ export default function NewSalePage() {
 
   return (
     <div className="space-y-8">
+      {error && (
+        <div className="flex items-center gap-3 p-4 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 rounded-xl">
+          <AlertCircle className="text-red-500 flex-shrink-0" size={20} />
+          <p className="text-sm text-red-800 dark:text-red-300 flex-1">{error}</p>
+          <button onClick={clearError} className="text-sm font-semibold text-red-700 dark:text-red-400 hover:underline">
+            Cerrar
+          </button>
+        </div>
+      )}
+
       <div>
         <h1 className="text-3xl font-bold text-gray-900 dark:text-white font-heading mb-2">
           Registrar Nueva Venta
         </h1>
         <p className="text-gray-600 dark:text-gray-400">
-          Selecciona productos y confirma la transacción
+          Selecciona productos y confirma la transaccion
         </p>
       </div>
 
